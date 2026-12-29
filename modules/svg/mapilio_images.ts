@@ -29,6 +29,7 @@ export function svgMapilioImages(projection: Projection, context: coreContext, d
         if (services.mapilio && !_mapilio) {
             _mapilio = services.mapilio;
             _mapilio.event
+                .on('viewerChanged', viewerChanged)
                 .on('loadedImages', throttledRedraw)
                 .on('loadedLines', throttledRedraw);
         } else if (!services.mapilio && _mapilio) {
@@ -252,6 +253,21 @@ export function svgMapilioImages(projection: Projection, context: coreContext, d
             }
         }
 
+    }
+
+    function viewerChanged() {
+        const service = getService();
+        if (!service) return;
+
+        const frame = service.photoFrame();
+        if (!frame) return;
+
+        _viewerYaw = frame.getYaw();
+
+        if (context.map().isTransformed()) return;
+
+        layer.selectAll<SVGGElement, MapilioImage>('.viewfield-group.currentView')
+            .attr('transform', d => transform(d, d.id));
     }
 
     function drawImages(this: any, selection: d3.Selection<SVGGElement>) {

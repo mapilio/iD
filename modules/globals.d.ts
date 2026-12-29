@@ -66,6 +66,7 @@ declare global {
     }
 
     interface Window {
+        mapilio: typeof import('@mapilio/viewer/core');
         mapillary: typeof import('mapillary-js');
     }
     declare const mapillary: Window['mapillary'];

@@ -1217,6 +1217,8 @@ en:
   mapilio:
     title: Mapilio
     tooltip: "Street-level photos from Mapilio"
+    hd: "High resolution"
+    load_error: "This photo could not be loaded."
   panoramax:
     title: Panoramax
     tooltip: "Street-level photos from Panoramax"

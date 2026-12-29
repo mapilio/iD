@@ -112,6 +112,7 @@ li.list-item-photos.active:after {
     width: 40px;
     place-self: center;
     stroke: #333;
+    pointer-events: none;
 }
 
 .photo-wrapper .photo-attribution {
@@ -340,19 +341,16 @@ li.list-item-photos.list-item-mapilio.active:after {
     padding:0 6px;
     pointer-events: initial;
 }
-#ideditor-viewer-mapilio-simple-wrap {
+.mapilio-frame {
     height: 100%;
 }
-#ideditor-viewer-mapilio-simple {
-    width: 100%;
-    height: 100%;
-    transform-origin: 0 0;
-}
-#ideditor-viewer-mapilio-simple img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    overflow: hidden;
+.mapilio-wrapper .photo-error {
+    position: absolute;
+    inset: 0;
+    padding: 20px;
+    place-content: center;
+    text-align: center;
+    color: #fff;
 }
 
 /* panoramax Image Layer */
@@ -382,13 +380,16 @@ li.list-item-photos.list-item-panoramax.active:after {
     pointer-events: initial;
 }
 
+label.mapilio-hd,
 label.panoramax-hd {
     float: left;
     cursor: pointer;
 }
+.mapilio-hd span,
 .panoramax-hd span {
     margin-top: 2px;
 }
+.mapilio-hd input[type="checkbox"],
 .panoramax-hd input[type="checkbox"] {
     width: 12px;
     height: 12px;

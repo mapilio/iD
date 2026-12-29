@@ -13,13 +13,13 @@ export interface PhotoFramePhoto {
     ca?: Pannellum.ConfigOptions['northOffset'];
 }
 
-export interface PhotoFrame {
+export interface PhotoFrame<Photo = PhotoFramePhoto> {
     event: Pick<Dispatch<object, { viewerChanged: [] }>, 'on'>;
 
     loadPannellum?(context: coreContext): Promise<[Event, Event]>;
-    showPhotoFrame(selection: d3.Selection): PhotoFrame;
-    hidePhotoFrame(selection: d3.Selection): PhotoFrame;
-    selectPhoto(photo: PhotoFramePhoto, keepOrientation?: boolean): PhotoFrame;
+    showPhotoFrame(selection: d3.Selection): PhotoFrame<Photo>;
+    hidePhotoFrame(selection: d3.Selection): PhotoFrame<Photo>;
+    selectPhoto(photo: Photo, keepOrientation?: boolean): PhotoFrame<Photo>;
     getYaw: Pannellum.Viewer['getYaw'];
     getPitch?: Pannellum.Viewer['getPitch'];
     getHfov?: Pannellum.Viewer['getHfov'];

@@ -21,6 +21,7 @@ _Breaking developer changes, which may affect downstream projects or sites that 
 #### :sparkles: Usability & Accessibility
 #### :scissors: Operations
 #### :camera: Street-Level
+* Use the Mapilio Viewer for Mapilio photos, show the viewing direction of panoramas on the map
 #### :white_check_mark: Validation
 #### :bug: Bugfixes
 #### :earth_asia: Localization

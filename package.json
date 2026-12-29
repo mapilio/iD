@@ -26,6 +26,7 @@
     "clean": "shx rm -f dist/esbuild.json dist/*.js dist/*.map dist/*.css dist/img/*.svg",
     "dist": "run-p dist:**",
     "dist:mapillary": "shx mkdir -p dist/mapillary-js && shx cp -R node_modules/mapillary-js/dist/* dist/mapillary-js/",
+    "dist:mapilio": "shx mkdir -p dist/mapilio && shx cp node_modules/@mapilio/viewer/dist/mapilio-viewer-core.min.js dist/mapilio/",
     "dist:pannellum": "shx mkdir -p dist/pannellum && shx cp -R node_modules/pannellum/build/* dist/pannellum/",
     "dist:min": "node config/esbuild.config.min.js",
     "dist:svg:iD": "svg-sprite --symbol --symbol-dest . --shape-id-generator \"iD-%s\" --symbol-sprite dist/img/iD-sprite.svg \"svg/iD-sprite/**/*.svg\"",
@@ -54,6 +55,7 @@
   "dependencies": {
     "@mapbox/sexagesimal": "1.2.0",
     "@mapbox/vector-tile": "^3.0.0",
+    "@mapilio/viewer": "0.1.0",
     "@rapideditor/country-coder": "~6.0.0",
     "@rapideditor/location-conflation": "~4.0.0",
     "@tmcw/togeojson": "^7.1.2",
