@@ -1,6 +1,6 @@
 import { dispatch as d3_dispatch } from 'd3-dispatch';
 import { zoom as d3_zoom, zoomIdentity as d3_zoomIdentity, type D3ZoomEvent } from 'd3-zoom';
-import { utilSetTransform, utilRebind } from '../util';
+import { utilSetTransform, utilRebind, utilUniqueDomId } from '../util';
 import type { PhotoFrame } from './pannellum_photo';
 import type { Vec2 } from '../geo/vector';
 import type { coreContext } from '../core';
@@ -69,7 +69,7 @@ export async function planePhotoFrame(context: coreContext, selection: d3.Select
       .append('img')
       .attr('class', 'plane-photo');
 
-    context.ui().photoviewer.on('resize.plane', function(dimensions: Vec2) {
+    context.ui().photoviewer.on(`resize.${utilUniqueDomId('plane-viewer')}`, function(dimensions: Vec2) {
       _viewerDimensions = dimensions;
       updateTransform();
     });
@@ -130,6 +130,7 @@ export async function planePhotoFrame(context: coreContext, selection: d3.Select
                 _planeWrapper.select('svg.photo-spinner').remove();
                 const { naturalWidth, naturalHeight } = selection.node()!;
                 _photoDimensions = [naturalWidth, naturalHeight];
+                _viewerDimensions = context.ui().photoviewer.viewerSize();
                 updateTransform();
             });
         return module;

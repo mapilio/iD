@@ -1,6 +1,6 @@
 import { select as d3_select } from 'd3-selection';
 import { dispatch as d3_dispatch, type Dispatch } from 'd3-dispatch';
-import { utilRebind } from '../util';
+import { utilRebind, utilUniqueDomId } from '../util';
 import type { coreContext } from '../core';
 
 
@@ -67,11 +67,12 @@ export async function pannellumPhotoFrame(context: coreContext, selection: d3.Se
     let _currScenes: string[] = [];
     let _pannellumViewer;
     let _activeSceneKey: string;
+    const _viewerId = utilUniqueDomId('pannellum-viewer');
 
     selection
         .append('div')
         .attr('class', 'photo-frame pannellum-frame')
-        .attr('id', 'ideditor-pannellum-viewer')
+        .attr('id', _viewerId)
         .classed('hide', true)
         .on('mousedown', function(e) { e.stopPropagation(); });
 
@@ -87,7 +88,7 @@ export async function pannellumPhotoFrame(context: coreContext, selection: d3.Se
         sceneFadeDuration: 0
     };
 
-    _pannellumViewer = window.pannellum.viewer('ideditor-pannellum-viewer', options);
+    _pannellumViewer = window.pannellum.viewer(_viewerId, options);
 
     _pannellumViewer
         .on('mousedown', () => d3_select(window)
@@ -96,7 +97,7 @@ export async function pannellumPhotoFrame(context: coreContext, selection: d3.Se
             .on('pointermove.pannellum mousemove.pannellum', null))
         .on('animatefinished', () => dispatch.call('viewerChanged'));
 
-    context.ui().photoviewer.on('resize.pannellum', () => {
+    context.ui().photoviewer.on(`resize.${_viewerId}`, () => {
         _pannellumViewer.resize();
     });
 
