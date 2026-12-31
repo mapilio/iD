@@ -21,6 +21,7 @@ _Breaking developer changes, which may affect downstream projects or sites that 
 #### :sparkles: Usability & Accessibility
 #### :scissors: Operations
 #### :camera: Street-Level
+* Show the viewing direction of Mapilio panoramas on the map, and fix zooming and panning of other Mapilio photos
 * Fix photos not showing up after switching between Mapilio, Panoramax and Vegbilder
 #### :white_check_mark: Validation
 #### :bug: Bugfixes

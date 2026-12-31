@@ -1,19 +1,19 @@
 /* eslint-disable @typescript-eslint/no-this-alias */
 import { dispatch as d3_dispatch } from 'd3-dispatch';
-import { select as d3_select } from 'd3-selection';
-import { zoom as d3_zoom, zoomIdentity as d3_zoomIdentity, type D3ZoomEvent } from 'd3-zoom';
 import type { Feature, LineString, Point } from 'geojson';
 import { deepEqual } from 'fast-equals';
 import { PbfReader } from 'pbf';
 import RBush from 'rbush';
 import { VectorTile } from '@mapbox/vector-tile';
 
-import { utilRebind, utilTiler, utilSetTransform } from '../util';
+import { utilRebind, utilTiler } from '../util';
 import type { Tile } from '../util/tiler';
 import { geoExtent } from '../geo';
 import type { Vec2 } from '../geo/vector';
 import type { Projection } from '../geo/raw_mercator';
 import { services } from './';
+import { pannellumPhotoFrame, type PhotoFrame } from './pannellum_photo';
+import { planePhotoFrame } from './plane_photo';
 import { searchLimited, type WithBbox } from '../util/partition';
 import { localeDateString } from '../util/date';
 import type { coreContext } from '../core';
@@ -27,13 +27,7 @@ const lineLayer = 'map_roads_line';
 const tileStyle = '&STYLE=&TILEMATRIX=EPSG:900913:{z}&TILEMATRIXSET=EPSG:900913&FORMAT=application/vnd.mapbox-vector-tile&TILECOL={x}&TILEROW={y}';
 
 const minZoom = 14;
-const dispatch = d3_dispatch('loadedImages', 'loadedLines');
-const imgZoom = d3_zoom<HTMLDivElement, 0>()
-    .extent([[0, 0], [320, 240]])
-    .translateExtent([[0, 0], [320, 240]])
-    .scaleExtent([1, 15]);
-const pannellumViewerCSS = 'pannellum/pannellum.css';
-const pannellumViewerJS = 'pannellum/pannellum.js';
+const dispatch = d3_dispatch('loadedImages', 'loadedLines', 'viewerChanged');
 const resolution = 1080;
 const hdResolution = 2080;
 
@@ -45,6 +39,8 @@ export interface MapilioImage {
     created_by_id: string;
     id: string;
     sequence_id: string;
+    uploaded_hash: string;
+    filename: string;
     heading: number;
     resolution: string;
     isPano: boolean;
@@ -61,17 +57,11 @@ type RawFeature = Feature<Point, {
     sequence_uuid: string;
     capture_time: string;
     created_by_id: string;
+    uploaded_hash: string;
+    filename: string;
     resolution: `${number}x${number}`;
     heading: number;
 }>;
-
-interface SequenceDetails {
-    data: {
-        id: string;
-        filename: string;
-        uploaded_hash: string;
-    }[];
-}
 
 let _useHd = false;
 let _activeImage: {
@@ -100,17 +90,10 @@ let _cache: {
         };
     };
 };
-let _loadViewerPromise: Promise<void> | null;
-let _pannellumViewer: Pannellum.Viewer | null;
-let _sceneOptions: Pannellum.ConfigOptions = {
-    showFullscreenCtrl: false,
-    autoLoad: true,
-    yaw: 0,
-    minHfov: 10,
-    maxHfov: 90,
-    hfov: 60,
-};
-let _currScene = 0;
+let _loadViewerPromise: Promise<void>;
+let _pannellumFrame: PhotoFrame;
+let _planeFrame: PhotoFrame;
+let _currentFrame: PhotoFrame;
 
 type Which = 'line' | 'images';
 
@@ -194,6 +177,8 @@ function loadTileDataToCache(data: ArrayBuffer, tile: Tile) {
                 created_by_id: feature.properties.created_by_id,
                 id: feature.properties.id,
                 sequence_id: feature.properties.sequence_uuid,
+                uploaded_hash: feature.properties.uploaded_hash,
+                filename: feature.properties.filename,
                 heading: feature.properties.heading,
                 resolution: feature.properties.resolution,
                 isPano: isPano
@@ -231,23 +216,6 @@ function loadTileDataToCache(data: ArrayBuffer, tile: Tile) {
         }
     }
 
-}
-
-function getImageData(imageId: string, sequenceId: string) {
-
-    return fetch(apiUrl + `/api/sequence-detail?sequence_uuid=${sequenceId}`, {method: 'GET'})
-        .then(function (response) {
-            if (!response.ok) {
-                throw new Error(response.status + ' ' + response.statusText);
-            }
-            return response.json();
-        })
-        .then(function (data: SequenceDetails) {
-            let index = data.data.findIndex((feature) => feature.id === imageId);
-            const {filename, uploaded_hash} = data.data[index];
-            const targetResolution = _useHd ? hdResolution : resolution;
-            _sceneOptions.panorama = imageBaseUrl + '/' + uploaded_hash + '/' + filename + '/' + targetResolution;
-        });
 }
 
 function getUserData(userId: string) {
@@ -372,27 +340,26 @@ export default new class {
         sequences.classed('highlighted', function(d) { return d.properties.sequence_uuid === hoveredSequenceId; })
             .classed('currentView', function(d) { return d.properties.sequence_uuid === selectedSequenceId; });
 
+        context.container().selectAll<SVGPathElement, unknown>('.layer-mapilio .viewfield-group .viewfield')
+            .attr('d', viewfieldPath);
+
+        function viewfieldPath(this: SVGPathElement) {
+            const d = this.parentNode!.__data__;
+            if (d.isPano && d.id !== selectedImageId) {
+                return 'M 8,13 m -10,0 a 10,10 0 1,0 20,0 a 10,10 0 1,0 -20,0';
+            } else {
+                return 'M 6,9 C 8,8.4 8,8.4 10,9 L 16,-2 C 12,-5 4,-5 0,-2 z';
+            }
+        }
+
         return this;
     }
 
-    initViewer() {
-        if (!window.pannellum) return;
-        if (_pannellumViewer) return;
-
-        _currScene += 1;
-        const sceneID = _currScene.toString();
-        const options: Pannellum.TourOptions = {
-            'default': { firstScene: sceneID },
-            scenes: {}
-        };
-        options.scenes[sceneID] = _sceneOptions;
-
-        _pannellumViewer = window.pannellum.viewer('ideditor-viewer-mapilio-pnlm', options);
+    photoFrame() {
+        return _currentFrame;
     }
 
     selectImage(context: coreContext, id: string | null) {
-
-        let that = this;
 
         let d = this.cachedImage(id);
 
@@ -407,8 +374,7 @@ export default new class {
 
         patchHash({ photo: 'mapilio/' + d.id });
 
-        let wrap = context.container().select<HTMLDivElement>('.photoviewer .mapilio-wrapper');
-        wrap.insert('svg', ':first-child').attr('class', 'photo-spinner').append('use').attr('href', '#iD-spinner');
+        let wrap = context.container().select<HTMLElement>('.photoviewer .mapilio-wrapper');
         let attribution = wrap.selectAll('.photo-attribution').text('\u00A0');
 
         let _username = '';
@@ -427,17 +393,7 @@ export default new class {
              .on('click',(e) => {
                 e.stopPropagation();
                 _useHd = (e.target as HTMLInputElement).checked;
-                let parts: (string | number)[] = _sceneOptions.panorama!.split('/');
-
-                if (_useHd){
-                    parts[parts.length - 1] = hdResolution;
-                    _sceneOptions.panorama= parts.join('/');
-                    loadTheImage();
-                } else {
-                    parts[parts.length - 1] = resolution;
-                    _sceneOptions.panorama=parts.join('/');
-                    loadTheImage();
-                }
+                loadTheImage();
              });
 
             attribution
@@ -475,15 +431,6 @@ export default new class {
         });
 
         wrap
-            .transition()
-            .duration(100)
-            .call(imgZoom.transform, d3_zoomIdentity);
-
-        wrap
-            .selectAll('img')
-            .remove();
-
-        wrap
             .selectAll('button.back')
             .classed('hide', !Object.hasOwn(_cache.images.forImageId, +id - 1));
         wrap
@@ -491,65 +438,22 @@ export default new class {
             .classed('hide', !Object.hasOwn(_cache.images.forImageId, +id + 1));
 
 
-        function loadTheImage(){
-            if (d.isPano) {
-                if (!_pannellumViewer) {
-                    that.initViewer();
-                } else {
-                    // make a new scene
-                    _currScene += 1;
-                    let sceneID = _currScene.toString();
-                    _pannellumViewer
-                        .addScene(sceneID, _sceneOptions)
-                        .loadScene(sceneID);
-
-                    // remove previous scene
-                    if (_currScene > 2) {
-                        sceneID = (_currScene - 1).toString();
-                        _pannellumViewer
-                            .removeScene(sceneID);
-                    }
-                }
-            } else {
-                // make non-panoramic photo viewer
-                that.initOnlyPhoto(context);
-            }
+        function loadTheImage() {
+            const targetResolution = _useHd ? hdResolution : resolution;
+            _currentFrame = d.isPano ? _pannellumFrame : _planeFrame;
+            _currentFrame
+                .showPhotoFrame(wrap)
+                .selectPhoto({ image_path: `${imageBaseUrl}/${d.uploaded_hash}/${d.filename}/${targetResolution}` }, true);
         }
 
-        getImageData(d.id,d.sequence_id).then(loadTheImage);
+        loadTheImage();
 
         return this;
-    }
-
-    initOnlyPhoto(context: coreContext) {
-
-        if (_pannellumViewer) {
-            _pannellumViewer.destroy();
-            _pannellumViewer = null;
-        }
-
-        let wrap = context.container().select('#ideditor-viewer-mapilio-simple');
-
-        let imgWrap = wrap.select('img');
-
-        if (!imgWrap.empty()) {
-            imgWrap.attr('src', _sceneOptions.panorama!);
-        } else {
-            wrap.append('img')
-                .attr('src', _sceneOptions.panorama!);
-        }
-
     }
 
     ensureViewerLoaded(context: coreContext) {
 
         let that = this;
-
-        let imgWrap = context.container().select('#ideditor-viewer-mapilio-simple > img');
-
-        if (!imgWrap.empty()) {
-            imgWrap.remove();
-        }
 
         if (_loadViewerPromise) return _loadViewerPromise;
 
@@ -584,67 +488,15 @@ export default new class {
             .on('click.forward', step(1))
             .text('►');
 
-        wrapEnter
-            .append('div')
-            .attr('id', 'ideditor-viewer-mapilio-pnlm');
-
-        wrapEnter
-            .append('div')
-            .attr('id', 'ideditor-viewer-mapilio-simple-wrap')
-            .call(imgZoom.on('zoom', zoomPan))
-            .append('div')
-            .attr('id', 'ideditor-viewer-mapilio-simple');
-
-
-
-        // Register viewer resize handler
-        context.ui().photoviewer.on('resize.mapilio', () => {
-            if (_pannellumViewer) {
-                _pannellumViewer.resize();
-            }
+        _loadViewerPromise = Promise.all([
+            pannellumPhotoFrame(context, wrapEnter),
+            planePhotoFrame(context, wrapEnter)
+        ]).then(([pannellumPhotoFrame, planePhotoFrame]) => {
+            _pannellumFrame = pannellumPhotoFrame;
+            _pannellumFrame.event.on('viewerChanged', () => dispatch.call('viewerChanged'));
+            _planeFrame = planePhotoFrame;
+            _planeFrame.event.on('viewerChanged', () => dispatch.call('viewerChanged'));
         });
-
-        _loadViewerPromise = new Promise<void>((resolve, reject) => {
-            let loadedCount = 0;
-            function loaded() {
-                loadedCount += 1;
-
-                // wait until both files are loaded
-                if (loadedCount === 2) resolve();
-            }
-
-            const head = d3_select('head');
-
-            // load pannellum-viewercss
-            head.selectAll('#ideditor-mapilio-viewercss')
-                .data([0])
-                .enter()
-                .append('link')
-                .attr('id', 'ideditor-mapilio-viewercss')
-                .attr('rel', 'stylesheet')
-                .attr('crossorigin', 'anonymous')
-                .attr('href', context.asset(pannellumViewerCSS))
-                .on('load.serviceMapilio', loaded)
-                .on('error.serviceMapilio', function() {
-                    reject();
-                });
-
-            // load pannellum-viewerjs
-            head.selectAll('#ideditor-mapilio-viewerjs')
-                .data([0])
-                .enter()
-                .append('script')
-                .attr('id', 'ideditor-mapilio-viewerjs')
-                .attr('crossorigin', 'anonymous')
-                .attr('src', context.asset(pannellumViewerJS))
-                .on('load.serviceMapilio', loaded)
-                .on('error.serviceMapilio', function() {
-                    reject();
-                });
-        })
-            .catch(function() {
-                _loadViewerPromise = null;
-            });
 
         function step(stepBy: number) {
             return function () {
@@ -659,12 +511,6 @@ export default new class {
 
                 that.selectImage(context, nextImage.id);
             };
-        }
-
-        function zoomPan(d3_event: D3ZoomEvent<HTMLDivElement, 0>) {
-            var t = d3_event.transform;
-            context.container().select('.photoviewer #ideditor-viewer-mapilio-simple')
-                .call(utilSetTransform, t.x, t.y, t.k);
         }
 
         return _loadViewerPromise;
